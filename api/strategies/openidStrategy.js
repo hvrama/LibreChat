@@ -41,6 +41,7 @@ const {
   recordAuditEntry,
   createUserIfAbsent,
 } = require('~/models');
+const { sendApprovalConfirmationEmail } = require('~/server/services/AuthService');
 const { getAppConfig } = require('~/server/services/Config');
 const getLogStores = require('~/cache/getLogStores');
 
@@ -808,6 +809,14 @@ async function processOpenIDAuth(tokenset, existingUsersOnly = false) {
     });
     ({ user, appConfig } = provisioned);
     claimsRole = provisioned.created ? newUserClaimsRole : undefined;
+    if (provisioned.created) {
+      await sendApprovalConfirmationEmail(user, 'OPENID');
+    }
+  }
+
+  if (process.env.APPROVER_EMAIL && !user.adminApproved) {
+    logger.error(`[openidStrategy] [Login failed] Account not approved [Email: ${user.email}]`);
+    throw new Error('pending_approval');
   }
 
   const roleBeforeClaims = user.role;
@@ -908,6 +917,9 @@ function createOpenIDCallback(existingUsersOnly) {
         return done(null, false, { message: err.message });
       }
       if (err.message && err.message.includes('role to log in')) {
+        return done(null, false, { message: err.message });
+      }
+      if (err.message === 'pending_approval') {
         return done(null, false, { message: err.message });
       }
       logger.error('[openidStrategy] login failed', err);

@@ -7,6 +7,7 @@ describe('getLoginError', () => {
     ['Request failed with status code 403', 'com_auth_error_login_ban'],
     ['Request failed with status code 429', 'com_auth_error_login_rl'],
     ['Request failed with status code 422', 'com_auth_error_login_unverified'],
+    ['pending_approval', 'com_auth_error_login_pending_approval'],
     ['Request failed with status code 500', 'com_auth_error_login_server'],
     ['Request failed with status code 401', 'com_auth_error_login'],
     ['', 'com_auth_error_login'],

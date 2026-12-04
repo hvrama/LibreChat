@@ -78,14 +78,20 @@ const endSessionClientState = (): void => {
 /** `document.prerendering` is not yet part of TypeScript's DOM types. */
 const isPrerendering = (): boolean =>
   (document as Document & { prerendering?: boolean }).prerendering === true;
+/** Sent by the local, OpenID and JWT strategies while an account awaits admin approval. */
+const PENDING_APPROVAL_MESSAGE = 'pending_approval';
 /**
  * Only recognized codes override the HTTP status used by the login error translation.
  */
 const getLoginErrorText = (error: TResError): string | undefined => {
   const code = error?.response?.data?.code;
-  return code === ErrorTypes.AUTH_CROSS_ORIGIN || code === TWO_FACTOR_FEDERATED_LOGIN_BLOCKED_CODE
-    ? code
-    : error?.message;
+  if (code === ErrorTypes.AUTH_CROSS_ORIGIN || code === TWO_FACTOR_FEDERATED_LOGIN_BLOCKED_CODE) {
+    return code;
+  }
+  if (error?.response?.data?.message === PENDING_APPROVAL_MESSAGE) {
+    return PENDING_APPROVAL_MESSAGE;
+  }
+  return error?.message;
 };
 
 const useAuthRoles = (isAuthenticated: boolean, userRoleName: string) => {

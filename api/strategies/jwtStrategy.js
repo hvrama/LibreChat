@@ -53,6 +53,11 @@ const jwtLogin = () =>
           });
           return;
         }
+        if (user && process.env.APPROVER_EMAIL && !user.adminApproved) {
+          logger.warn('[jwtLogin] JwtStrategy => account not approved: ' + payload?.id);
+          done(null, false, { message: 'pending_approval' });
+          return;
+        }
         if (user) {
           return await continueAfterBearerRetirement(
             user,

@@ -13,6 +13,7 @@ const {
   verifyEmailController,
   requestEmailChangeController,
   confirmEmailChangeController,
+  approveUserController,
   deleteUserController,
   getUserController,
 } = require('~/server/controllers/UserController');
@@ -71,6 +72,13 @@ router.post(
   requirePreAuthTenantContext,
   verifyEmailLimiter,
   resendVerificationController,
+);
+router.post(
+  '/approve',
+  preAuthTenantMiddleware,
+  requirePreAuthTenantContext,
+  verifyEmailSubmissionLimiter,
+  approveUserController,
 );
 
 module.exports = router;

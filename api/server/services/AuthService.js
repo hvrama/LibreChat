@@ -58,6 +58,7 @@ const {
   generateToken,
   deleteUserById,
   generateRefreshToken,
+  deleteAllUserSessions,
 } = require('~/models');
 const { registerSchema } = require('~/strategies/validators');
 const { getAppConfig } = require('~/server/services/Config');
@@ -71,14 +72,17 @@ const domains = {
 const AuthTokenTypes = Object.freeze({
   EMAIL_VERIFICATION: 'email_verification',
   PASSWORD_RESET: 'password_reset',
+  ADMIN_APPROVAL: 'admin_approval',
 });
 
 const latestAuthTokenOptions = Object.freeze({ sort: { createdAt: -1 } });
+const APPROVAL_ACTIONS = Object.freeze({ APPROVE: 'approve', DENY: 'deny' });
 const genericVerificationMessage = 'Please check your email to verify your email address.';
 const genericResetMessage = PASSWORD_RESET_REQUEST_MESSAGE;
 const domainNotAllowedMessage =
   'The email address provided cannot be used. Please use a different email address.';
 const invalidEmailVerificationMessage = 'Invalid or expired email verification token';
+const invalidApprovalMessage = 'Invalid or expired approval token';
 const OPENID_SESSION_ID_TOKEN_EXPIRY_BUFFER_SECONDS = 30;
 
 const findPasswordResetToken = async (userId) => {
@@ -356,6 +360,193 @@ const verifyEmail = async (req) => {
 };
 
 /**
+ * Send Approval Request Email to the configured approver
+ * @param {Partial<IUser>} user
+ * @returns {Promise<void>}
+ */
+const sendApprovalEmail = async (user) => {
+  const approverEmail = process.env.APPROVER_EMAIL;
+  if (!approverEmail) {
+    logger.warn('[sendApprovalEmail] APPROVER_EMAIL not configured, skipping approval email.');
+    return;
+  }
+
+  const [approvalToken, hash] = await createTokenHash();
+
+  const approvalLink = `${
+    domains.client
+  }/approve?token=${approvalToken}&email=${encodeURIComponent(user.email)}`;
+
+  await sendEmail({
+    email: approverEmail,
+    subject: `New user registration approval request - ${user.email}`,
+    payload: {
+      appName: process.env.APP_TITLE || 'LibreChat',
+      name: 'Approver',
+      userName: user.name || user.username || user.email,
+      userEmail: user.email,
+      approvalLink: approvalLink,
+      year: new Date().getFullYear(),
+    },
+    template: 'approvalRequest.handlebars',
+  });
+
+  await createToken({
+    userId: user._id,
+    email: user.email,
+    type: AuthTokenTypes.ADMIN_APPROVAL,
+    token: hash,
+    createdAt: Date.now(),
+    expiresIn: 604800,
+  });
+
+  logger.info(`[sendApprovalEmail] Approval link issued [User ID: ${user._id}]`);
+};
+
+/**
+ * Send User Approval Confirmation Email to the configured approver, including a deny link
+ * @param {Partial<IUser>} user
+ * @param {string} authStrategy - e.g. 'EMAIL' or 'OPENID'
+ * @returns {Promise<void>}
+ */
+const sendApprovalConfirmationEmail = async (user, authStrategy) => {
+  const approverEmail = process.env.APPROVER_EMAIL;
+  if (!approverEmail || !checkEmailConfig()) {
+    return;
+  }
+
+  const [denyToken, hash] = await createTokenHash();
+  const denyLink = `${domains.client}/approve?token=${denyToken}&email=${encodeURIComponent(
+    user.email,
+  )}&action=${APPROVAL_ACTIONS.DENY}`;
+
+  const userName = user.name || user.username || user.email;
+  await sendEmail({
+    email: approverEmail,
+    subject: `User approved - ${userName} (${user.email})`,
+    payload: {
+      appName: process.env.APP_TITLE || 'LibreChat',
+      userName,
+      userEmail: user.email,
+      authStrategy,
+      denyLink,
+      year: new Date().getFullYear(),
+    },
+    template: 'approvalAdminNotification.handlebars',
+    throwError: false,
+  });
+
+  await createToken({
+    userId: user._id,
+    email: user.email,
+    type: AuthTokenTypes.ADMIN_APPROVAL,
+    token: hash,
+    createdAt: Date.now(),
+    expiresIn: 604800,
+  });
+
+  logger.info(
+    `[sendApprovalConfirmationEmail] Approver notified [User ID: ${user._id}] [Strategy: ${authStrategy}]`,
+  );
+};
+
+/**
+ * Approve a user registration
+ * @param {ServerRequest} req
+ */
+const approveUser = async (req) => {
+  const { email, token, action } = req.body;
+  const isDeny = action === APPROVAL_ACTIONS.DENY;
+
+  if (typeof email !== 'string' || typeof token !== 'string' || !email || !token) {
+    logger.warn('[approveUser] [Invalid approval request]');
+    return new Error(invalidApprovalMessage);
+  }
+
+  let decodedEmail;
+  try {
+    decodedEmail = decodeURIComponent(email);
+  } catch {
+    logger.warn('[approveUser] [Invalid email encoding]');
+    return new Error(invalidApprovalMessage);
+  }
+
+  const user = await findUser(
+    { email: decodedEmail },
+    'email _id name username adminApproved emailVerified',
+  );
+
+  if (!user) {
+    logger.warn('[approveUser] [User not found]');
+    return new Error(invalidApprovalMessage);
+  }
+
+  if (isDeny && !user.adminApproved) {
+    logger.info(`[approveUser] User already denied [User ID: ${user._id}]`);
+    return { message: 'User has already been denied', status: 'success' };
+  }
+
+  if (!isDeny && user.adminApproved) {
+    logger.info(`[approveUser] User already approved [User ID: ${user._id}]`);
+    return { message: 'User has already been approved', status: 'success' };
+  }
+
+  const approvalTokenData = await findToken(
+    { userId: user._id, email: user.email, type: AuthTokenTypes.ADMIN_APPROVAL },
+    latestAuthTokenOptions,
+  );
+
+  if (!approvalTokenData?.token) {
+    logger.warn(`[approveUser] [No approval token found] [User ID: ${user._id}]`);
+    return new Error(invalidApprovalMessage);
+  }
+
+  const isValid = await compareSecret(token, approvalTokenData.token);
+
+  if (!isValid) {
+    logger.warn(`[approveUser] [Invalid or expired approval token] [User ID: ${user._id}]`);
+    return new Error(invalidApprovalMessage);
+  }
+
+  const updatedUser = await updateUser(approvalTokenData.userId, { adminApproved: !isDeny });
+
+  if (!updatedUser) {
+    logger.warn(`[approveUser] [User update failed] [User ID: ${user._id}]`);
+    return new Error('Failed to update user approval status');
+  }
+
+  await deleteTokens({ token: approvalTokenData.token, type: AuthTokenTypes.ADMIN_APPROVAL });
+
+  if (isDeny) {
+    await deleteAllUserSessions({ userId: approvalTokenData.userId });
+    logger.info(`[approveUser] User denied and sessions revoked [User ID: ${user._id}]`);
+    return { message: 'User has been denied successfully', status: 'success' };
+  }
+
+  logger.info(`[approveUser] User approved successfully [User ID: ${user._id}]`);
+
+  if (user.emailVerified && checkEmailConfig()) {
+    await sendEmail({
+      email: user.email,
+      subject: 'Your account has been approved',
+      payload: {
+        appName: process.env.APP_TITLE || 'LibreChat',
+        name: user.name || user.username || user.email,
+        loginLink: `${domains.client}/login`,
+        year: new Date().getFullYear(),
+      },
+      template: 'approvalGranted.handlebars',
+      throwError: false,
+    });
+    logger.info(`[approveUser] Approval notification email sent [User ID: ${user._id}]`);
+  }
+
+  await sendApprovalConfirmationEmail(user, 'EMAIL');
+
+  return { message: 'User has been approved successfully', status: 'success' };
+};
+
+/**
  * Register a new user.
  *
  * The email domain is checked against the pre-auth config (librechat.yaml plus the
@@ -439,6 +630,18 @@ const registerUser = async (user, additionalData = {}) => {
       });
     } else {
       await updateUser(newUserId, { emailVerified: true });
+    }
+
+    const approverEmail = process.env.APPROVER_EMAIL;
+    if (!additionalData.adminApproved && emailEnabled && approverEmail) {
+      await sendApprovalEmail({
+        _id: newUserId,
+        email,
+        name,
+        username,
+      });
+    } else if (!approverEmail) {
+      await updateUser(newUserId, { adminApproved: true });
     }
 
     /** `userCreated` separates this from the identical 200 returned when the email is
@@ -962,6 +1165,7 @@ const resendVerificationEmail = async (req) => {
 module.exports = {
   logoutUser,
   verifyEmail,
+  approveUser,
   registerUser,
   setAuthTokens,
   resetPassword,
@@ -972,4 +1176,5 @@ module.exports = {
   setCloudFrontAuthCookies,
   requestPasswordReset,
   resendVerificationEmail,
+  sendApprovalConfirmationEmail,
 };

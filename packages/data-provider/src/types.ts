@@ -1088,6 +1088,14 @@ export type TVerifyEmail = {
 
 export type TResendVerificationEmail = Omit<TVerifyEmail, 'token'>;
 
+export type ApproveUserResponse = { message: string };
+
+export type TApproveUser = {
+  email: string;
+  token: string;
+  action?: string;
+};
+
 export type EmailChangeErrorCode =
   | 'account_modified'
   | 'current_password_invalid'

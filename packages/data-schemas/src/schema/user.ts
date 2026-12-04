@@ -54,6 +54,10 @@ const userSchema: Schema<IUser> = new Schema<IUser>(
     emailChangedAt: {
       type: Date,
     },
+    adminApproved: {
+      type: Boolean,
+      default: false,
+    },
     password: {
       type: String,
       trim: true,

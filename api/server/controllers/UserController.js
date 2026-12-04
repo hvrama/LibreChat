@@ -32,8 +32,12 @@ const {
 } = require('@librechat/api');
 const { Tools, Constants, FileSources } = require('librechat-data-provider');
 const { updateUserPluginAuth, deleteUserPluginAuth } = require('~/server/services/PluginService');
+const {
+  verifyEmail,
+  approveUser,
+  resendVerificationEmail,
+} = require('~/server/services/AuthService');
 const { verifyOTPOrBackupCode } = require('~/server/services/twoFactorService');
-const { verifyEmail, resendVerificationEmail } = require('~/server/services/AuthService');
 const { getMCPManager, getMCPServersRegistry } = require('~/config');
 const { maybeUninstallOAuthMCP } = require('~/server/services/MCP/oauthCleanup');
 const { invalidateCachedTools } = require('~/server/services/Config/getCachedTools');
@@ -525,6 +529,20 @@ const verifyEmailController = async (req, res) => {
   }
 };
 
+const approveUserController = async (req, res) => {
+  try {
+    const approveUserService = await approveUser(req);
+    if (approveUserService instanceof Error) {
+      return res.status(400).json(approveUserService);
+    } else {
+      return res.status(200).json(approveUserService);
+    }
+  } catch (e) {
+    logger.error('[approveUserController]', e);
+    return res.status(500).json({ message: 'Something went wrong.' });
+  }
+};
+
 const resendVerificationController = async (req, res) => {
   try {
     const result = await resendVerificationEmail(req);
@@ -579,6 +597,7 @@ module.exports = {
   verifyEmailController,
   requestEmailChangeController,
   confirmEmailChangeController,
+  approveUserController,
   updateUserPluginsController,
   resendVerificationController,
   deleteUserMcpServers,

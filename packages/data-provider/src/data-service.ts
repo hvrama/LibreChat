@@ -691,6 +691,10 @@ export const resendVerificationEmail = (
   return request.post(endpoints.resendVerificationEmail(), payload);
 };
 
+export const approveUser = (payload: t.TApproveUser): Promise<t.ApproveUserResponse> => {
+  return request.post(endpoints.approveUser(), payload);
+};
+
 export const updateUserPlugins = (payload: t.TUpdateUserPlugins) => {
   return request.post(endpoints.userPlugins(), payload);
 };

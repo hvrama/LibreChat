@@ -22,6 +22,7 @@ export interface IUser extends Document {
   email: string;
   emailVerified: boolean;
   emailChangedAt?: Date;
+  adminApproved?: boolean;
   password?: string;
   avatar?: string;
   provider: string;
@@ -165,6 +166,24 @@ export type NewUserData = Partial<UserFields> & { email: string };
 export type CreateUserIfAbsentResult =
   | { ok: true; value: UserRecord }
   | { ok: false; error: { code: 'user_exists' } };
+
+export interface UpdateUserRequest {
+  name?: string;
+  username?: string;
+  email?: string;
+  role?: string;
+  emailVerified?: boolean;
+  adminApproved?: boolean;
+  avatar?: string;
+  plugins?: string[];
+  twoFactorEnabled?: boolean;
+  termsAccepted?: boolean;
+  termsAcceptedAt?: Date | null;
+  personalization?: {
+    memories?: boolean;
+  };
+  skillStates?: Record<string, boolean>;
+}
 
 export interface UserDeleteResult {
   deletedCount: number;

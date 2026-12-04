@@ -409,6 +409,8 @@ export async function createOpenIDUser({
       name: profile.name,
       idOnTheSource: profile.idOnTheSource,
       openidIssuer: profile.openidIssuer,
+      /** The identity provider vouches for the account, so admin approval is not required. */
+      adminApproved: true,
     },
     email: profile.email ?? '',
     claimedRole,
