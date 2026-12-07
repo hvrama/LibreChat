@@ -395,6 +395,26 @@ describe('theme registry', () => {
     ]);
   });
 
+  it('keeps the welcome screen plain unless a theme asks for a backdrop', () => {
+    const circles: ThemeDefinition = {
+      version: 1,
+      name: 'circles-welcome-reference',
+      modes: { light: { appearance: { welcomeBackdrop: 'circles' } } },
+    };
+    const bogus = {
+      version: 1,
+      name: 'bogus-welcome-reference',
+      modes: { light: { appearance: { welcomeBackdrop: 'stars' } } },
+    } as unknown as ThemeDefinition;
+
+    expect(defaultAppearance.welcomeBackdrop).toBe('none');
+    expect(validateThemeDefinition(circles)).toEqual([]);
+    expect(resolveTheme(circles, 'light').appearance.welcomeBackdrop).toBe('circles');
+    expect(validateThemeDefinition(bogus)).toEqual([
+      'Invalid appearance value for welcomeBackdrop: stars',
+    ]);
+  });
+
   it('rings subtle focus in the heavy border for a theme that predates the role', () => {
     const resolved = resolveTheme(
       {

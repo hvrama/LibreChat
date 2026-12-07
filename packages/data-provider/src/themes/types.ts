@@ -829,11 +829,12 @@ export interface IThemeAppearance {
   destructiveStyle: 'fill' | 'soft';
   /**
    * What the welcome screen paints behind its greeting and composer. `none` (the default)
-   * keeps the plain surface. `dots` names a dot field; the app paints it only when a
-   * component is registered for it (`registerWelcomeBackdrop`), and keeps the plain surface
-   * otherwise, so a theme can ask for it before the build provides it.
+   * keeps the plain surface. `circles` is the circles mark in the corner.
+   * `dots` names a dot field. The app paints a value only when a component is registered for
+   * it (`registerWelcomeBackdrop`), and keeps the plain surface otherwise, so a theme can ask
+   * for one before the build provides it.
    */
-  welcomeBackdrop: 'none' | 'dots';
+  welcomeBackdrop: 'none' | 'dots' | 'circles';
 }
 
 export interface ThemeModeDefinition {

@@ -7,7 +7,12 @@ import '@librechat/client/style.css';
 import './style.css';
 import './mobile.css';
 import { ApiErrorBoundaryProvider } from './hooks/ApiErrorBoundaryContext';
+import { registerWelcomeBackdrop } from './components/Chat/Backdrop';
+import CirclesBackdrop from './components/Chat/Circles';
 import { clearTTSCache } from './utils/ttscache';
+
+/** The backdrops this build paints, before the welcome screen can read a theme. */
+registerWelcomeBackdrop('circles', CirclesBackdrop);
 
 /** Read-aloud audio lives in memory now; drop what earlier versions persisted to disk. */
 void clearTTSCache();
